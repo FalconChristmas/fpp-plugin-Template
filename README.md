@@ -1,40 +1,38 @@
 # fpp-plugin-Template
 Template plugin for FPP Plugin developers
 
-Ships with `LICENSE` defaulted to GPLv2 (the convention most FPP plugins use).
-Replace it with a license of your own choosing if you'd prefer — just keep
-*some* `LICENSE`/`COPYING` file in the repo root for redistribution clarity.
+## Start here
 
-## Building a plugin
+1. Fork this repo and rename the fork for your plugin.
+2. Read "High Level Requirements" at the top of the [guidelines][g], and use the
+   rest as a reference while you build. Everything required is in that file.
+3. Replace the template's details with your own: `pluginInfo.json` (including its
+   example `dependencies` and `privacy` text), the function names in `api.php`,
+   and the commands in `commands/`. Delete any files you don't use.
+4. Replace this README with your own. Keep a `LICENSE` file: this one is GPLv2,
+   which most FPP plugins use, but you can choose another.
+5. Delete `PLUGIN_GUIDELINES.md`, `PLUGININFO_FORMAT.md` and
+   `PLUGIN_SELF_REVIEW.md` from your repo. They aren't part of your plugin, and
+   the links on this page always go to the current versions.
+6. Run the [life-cycle test][t] on a real player. **This is required.**
+7. Work through the [self-review][s]. **Strongly recommended**, above all if an
+   AI assistant wrote any of the plugin.
+8. [Submit your plugin][submit].
 
-- [`PLUGIN_GUIDELINES.md`](PLUGIN_GUIDELINES.md) - rules and conventions for a
-  well-behaved plugin, including §14 on privacy and personal data (what must
-  be disclosed, and how FPP colours the install dialog from your `privacy`
-  block). Read this (or point your AI assistant at it) before you
-  start, and again whenever you add a feature.
-- [`PLUGININFO_FORMAT.md`](PLUGININFO_FORMAT.md) - the `pluginInfo.json`
-  metadata format reference, including the `privacy` block.
+## Documents and tools
 
-Two browser tools on fpp-data's site help with `pluginInfo.json` (nothing
-leaves your browser except reads of your own public repo):
+- [Plugin guidelines][g] - the rules, including privacy (§14) and the life-cycle
+  test (§15). Give this to your AI assistant if you use one.
+- [`pluginInfo.json` format][f] - every field explained.
+- [Self-review][s] - how to find your plugin's problems before we do.
+- [Privacy disclosure builder][pb] - writes the `privacy` block for you.
+- [Plugin preview][pp] - shows your plugin as FPP's Plugin Manager will. Check it
+  before you submit, and whenever you change `pluginInfo.json`.
 
-- [**Privacy disclosure builder**](https://falconchristmas.github.io/fpp-data/plugin_privacy_builder/) -
-  writes the `privacy` block for you, one key at a time, with the same rules
-  the listing check applies. Pre-fills from your repo
-  (`?repo=owner/repo`) or from pasted JSON, and edits a block you already have.
-- [**Plugin preview**](https://falconchristmas.github.io/fpp-data/plugin_preview/) -
-  renders your `pluginInfo.json` as FPP's Plugin Manager will show it (card,
-  six privacy dots, install dialog) using FPP's own renderer. Check it before
-  you submit, and again whenever you change the block.
-
-**These two files document how to build a plugin in general - they aren't part
-of your plugin.** Once you've forked this template, delete
-`PLUGIN_GUIDELINES.md` and `PLUGININFO_FORMAT.md` from your own repo; they
-should only ever live here, in fpp-plugin-Template.
-
-## Getting your plugin listed
-
-Once it's built, submit it via
-[fpp-data](https://github.com/FalconChristmas/fpp-data) - see that repo's
-`README.md` for the submission form and `PLUGINS.md` for the rules.
-
+[g]: https://github.com/FalconChristmas/fpp-plugin-Template/blob/master/PLUGIN_GUIDELINES.md
+[t]: https://github.com/FalconChristmas/fpp-plugin-Template/blob/master/PLUGIN_GUIDELINES.md#15-test-it-on-a-real-player
+[f]: https://github.com/FalconChristmas/fpp-plugin-Template/blob/master/PLUGININFO_FORMAT.md
+[s]: https://github.com/FalconChristmas/fpp-plugin-Template/blob/master/PLUGIN_SELF_REVIEW.md
+[pb]: https://falconchristmas.github.io/fpp-data/plugin_privacy_builder/
+[pp]: https://falconchristmas.github.io/fpp-data/plugin_preview/
+[submit]: https://falconchristmas.github.io/fpp-data/submit_new_plugin/

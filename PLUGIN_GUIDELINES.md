@@ -4,6 +4,9 @@ Requirements and conventions for a well-behaved FPP plugin. Companion to
 [`PLUGININFO_FORMAT.md`](PLUGININFO_FORMAT.md) (the `pluginInfo.json` metadata
 format) and the template plugin in this repository.
 
+Your `pluginInfo.json` must follow `PLUGININFO_FORMAT.md`: every field marked
+required there is required for listing.
+
 These guidelines are subject to change without notice - a plugin that passed
 the automated check at submission time can still be asked to update later if
 the guidelines (or the check) change. See `PLUGINS.md` in `fpp-data` for what
@@ -24,8 +27,13 @@ behaves like a good guest:
   removed by your uninstall script, and that script must be safe to run twice.
 - **Don't destabilize the host.** Never reboot the device or restart `fppd`
   yourself; ask FPP to do it through the proper flag/API. No `curl … | bash`.
-- **Stay in your lane.** Read and write only inside your plugin directory (plus
-  your one log file and anything you declared as a dependency).
+- **Stay in your lane.** Use FPP's API and PHP helpers to read or change anything
+  that belongs to FPP. Don't read or edit its internal files, call its internal
+  ports, or depend on how it works inside: those can change in any release and
+  break your plugin (§3).
+- **Keep your files in your own places.** Settings go in
+  `config/plugin.<repoName>` and data in `plugindata/<repoName>/`. Don't touch
+  other plugins' files (§5).
 - **Declare your dependencies in `pluginInfo.json`'s `dependencies` block.**
   It is optional for FPP 9/10 listings this year, but **FPP 11 requires it**:
   every apt, Python, script and plugin dependency of an FPP 11 `versions[]`
@@ -37,8 +45,6 @@ behaves like a good guest:
   Debian packages it (`python3-<name>`, `node-<name>`, `lib<module>-perl`),
   use that instead of `pip`/`npm`/`cpan` (§6.1). No `sudo` (your install
   already runs as root).
-- **Talk to FPP through its interfaces.** Prefer FPP's PHP helpers and the HTTP
-  API over editing FPP's config files or restarting `fppd` by hand.
 - **Make the UI work everywhere.** It must read correctly in **both light and dark
   themes** and on **phone to desktop / touch screens** — use FPP's Bootstrap-based
   helpers and never hardcode colors or fixed pixel widths.
@@ -165,7 +171,9 @@ update flow: `scripts/fpp_upgrade.sh`, `scripts/fpp_update_check.sh` and
 `preStart.sh`/`postStart.sh`) creates *outside* the plugin directory must be
 reversed in `fpp_uninstall.sh`: systemd units (`systemctl disable --now <unit>`
 then remove the unit file), timers, cron entries, symlinks, and any files written
-under `/etc`, `/usr/local`, etc.
+under `/etc`, `/usr/local`, etc. Leave your log file (§1.1) in place: it's needed
+to diagnose problems after an uninstall, and a Reinstall runs your uninstall
+script too.
 
 2.2 **Uninstall must be safe to run more than once.** Re-running
 the script, or running it when a given item was never created in the first
@@ -184,10 +192,22 @@ step was already done.
 `sudo apt …`, `sudo chmod …`, etc. are redundant and hide assumptions — call the
 commands directly, and never loosen device permissions (no `chmod 666`/`a+w`).
 
-2.5 **Hooks must be fast and non-blocking.** `preStart`/`postStart` run
-**synchronously** and delay `fppd` starting a show; `preStop`/`postStop` delay it
-stopping. Do not `sleep 30`, poll, or `while true` in a hook — background any
-long-running work (`nohup ./daemon.sh >> "$PLUGIN_LOG" 2>&1 &`) and return quickly.
+2.5 **Never make `fppd` wait.** FPP runs these scripts **synchronously**, so
+`fppd` is held until they exit: the `preStart`/`postStart`/`preStop`/`postStop`
+hooks, your `callbacks` script, and the script behind each of your FPP Commands.
+While one runs, a show can start late, stop late or stall. So none of them may
+`sleep`, poll, wait for a process to exit, or wait for a network reply, **not
+even briefly or with a limit**. That includes anything they call.
+
+- Start long-running work in the background and return:
+  `nohup ./daemon.sh >> "$PLUGIN_LOG" 2>&1 &`.
+- Stop a service with `systemctl --no-block stop <unit>`.
+- To stop your own daemon, send it one `kill "$PID"` and return. Don't wait to
+  see it exit, and don't follow up with `kill -9`: a daemon started from a hook
+  belongs to FPP's own service, so systemd ends whatever is left. Do make the
+  daemon exit promptly on `SIGTERM`; one that ignores it can hold up FPP's stop
+  for up to 15 seconds.
+- In a command script, hand the request to your daemon or a background process.
 
 2.6 **Stop what you start.** A daemon or service you launch in `postStart` must be
 stopped in `preStop`/`postStop` (not only on uninstall), so it doesn't linger or
@@ -394,6 +414,22 @@ fi
 - **`fpp_install.sh` gets no flag.** It finds kept state by looking for it,
   as it must anyway (§2.3).
 
+2.13 **Don't tell users to install by address.** Installing from a
+`pluginInfo.json` address is a Developer-mode feature, there so authors can test
+a plugin while they write it. It isn't a way to hand a plugin to users or
+friends: plugins run as root, and it skips the listing review. Your README, help
+pages and website must send users to FPP's **Plugin Manager**, and must not offer
+an address, `git clone` or copied files as a way to install. Instructions for
+people developing the plugin are fine if they are labelled that way.
+
+2.14 **Make sure your scripts run.** FPP silently skips an install, uninstall or
+start/stop script that isn't executable, so commit them with
+`git update-index --chmod=+x <file>`. Start each with a `#!` line, use LF line
+endings, and put `set -e` near the top of `fpp_install.sh` so a failed step isn't
+reported as success. Don't use `set -u` around `FPPDIR` or `scripts/common`:
+`FPPDIR` can be unset during an uninstall, which ends the script before it cleans
+up. Use `${FPPDIR:-/opt/fpp}`.
+
 ### 3. Talk to FPP through its interfaces, not its internals
 
 Use FPP's stable, documented surfaces; don't reach into its files or process
@@ -436,7 +472,7 @@ change at any release, may not take effect until a restart, and can corrupt stat
 
 3.5 **Your own config is the exception.** Store *your* settings the FPP way —
 `WriteSettingToFile(key, value, "<repoName>")` (→ `config/plugin.<repoName>`) — and
-your own data under `<mediadir>/plugindata/`. That is using FPP's plugin mechanism.
+your own data under `<mediadir>/plugindata/<repoName>/`. That is using FPP's plugin mechanism.
 
 3.6 **Most plugins never need to touch `restartFlag` — but check the gate in
 §2.8 before assuming you're one of them.** Install and uninstall reload your
@@ -472,10 +508,17 @@ holds a single callback per descriptor, so a second direct registration
 silently replaces the first, and removing yours takes ArtNet reception away
 from *everyone* until something re-registers it.
 
+3.8 **`api.php` only registers API routes.** FPP loads every plugin's `api.php` on
+every API request, so it may contain only `getEndpoints<repoName>()` (dashes
+removed) and the functions its routes call, with no code that runs on load. Name
+any other endpoint file something else, such as `ajax.php`. Start the name of
+every function, class and constant in it, and in any file it includes, with your
+plugin's name: a clash can break the API for FPP and other plugins.
+
 ### 4. Don't destabilize the host
 
 4.1 **Never** call `reboot`/`shutdown`, and never restart, kill, or `systemctl
-restart fppd` directly — use the restart/reboot flags (§3.5) so FPP sequences it
+restart fppd` directly — use the restart/reboot flags (§3.6) so FPP sequences it
 safely around a running show.
 
 4.2 **No piped remote execution** (`curl … | bash`, `wget … | sh`,
@@ -491,16 +534,55 @@ install, and whatever the plugin enables it must reverse on uninstall (§2.1) �
 including any edit it made to FPP's own settings file to get there. See §14
 for how this shows up in the install dialog.
 
+4.5 **Never risk the drive FPP is using.** If your plugin formats, checks, mounts
+or writes directly to disks, find the drives FPP and its media folder are on
+(`findmnt -no SOURCE -T /home/fpp/media`; it may be a USB drive) and exclude the
+whole drive, not just that partition. Only accept a device name from a list you
+built yourself.
+
 ### 5. Filesystem boundaries
 
-Read and write only within: your plugin directory
-(`<mediadir>/plugins/<repoName>/`), your single log file, your config in
-`config/plugin.<repoName>`, your data in `<mediadir>/plugindata/`, and paths you
-explicitly declared. Never write into other plugins, FPP core, or arbitrary system
+Write only to: your single log file, your config in `config/plugin.<repoName>`,
+your data in `<mediadir>/plugindata/<repoName>/`, and paths you explicitly
+declared. Your plugin directory (`<mediadir>/plugins/<repoName>/`) is only for
+your code and what your install script builds or downloads there. Never write into other plugins, FPP core, or arbitrary system
 locations. Writing a system file to enable a service or share is a change to
 network exposure, which the installer may not make (§4.4). Anything sensitive
 — credentials, personal data, device-bound identity — belongs in `plugindata/`,
 not `config/` (§14.11).
+
+**Everything your plugin saves while it runs goes in
+`<mediadir>/plugindata/<repoName>/`** — databases, state files, caches,
+downloads, uploads. Don't put it in the plugin directory, which FPP deletes on
+every uninstall and Reinstall, and don't put it loose in `plugindata/` or in a
+folder with another name. Your settings still go in `config/plugin.<repoName>`
+(§3.5) and your log in the logs directory (§1.1). Media the user is meant to pick
+in FPP, such as a sound clip, goes in the matching media folder with a file name
+that starts with your `repoName`.
+
+**State you rewrite often goes in memory, not on the SD card.** Constant writes
+wear out the card and slow the player down. If a file is rewritten every few
+seconds (a heartbeat, a "now playing" file, the last reading), keep it in
+`/dev/shm/<repoName>/`, which is RAM. PID and lock files can go there too.
+
+- It is emptied at every reboot, so only put things there that you can lose, and
+  create the folder each time you start. Settings, history and anything the user
+  would miss stay in `plugindata/<repoName>/`, saved when they change rather than
+  on a timer.
+- Use your own subfolder, never a file loose in `/dev/shm`: it is shared with FPP
+  and every other plugin. Your hooks run as root and your page as `fpp`, so set
+  the folder's owner to suit.
+- Keep it small, because it uses the player's memory, and remove the folder on
+  uninstall. Credentials and visitors' data need mode `0600` here too (§14.11).
+
+**In folders you share with FPP or other plugins** (`media/scripts`,
+`media/music`, `media/logs`, `media/config`, `/usr/local/bin`,
+`/etc/sudoers.d`, …):
+
+- Start every file name with your `repoName`, so it is obviously yours.
+- Delete only files you created, by exact name or by your own `repoName` prefix.
+  Never delete by a generic or guessed name: it may be the user's file.
+- Never run `chown -R` or `chmod -R` on a shared folder. Change only your own files.
 
 ### 6. Dependencies
 
@@ -647,6 +729,10 @@ dependencies. When you do need pip, use `pip install --break-system-packages`
 
 6.3 Anything else your install genuinely needs belongs in `fpp_install.sh`, and
 stays inside your plugin directory.
+
+6.4 **Pin code you clone from someone else.** If you `git clone` another project
+and run it, check out a specific commit. Otherwise every install runs whatever is
+on their branch that day.
 
 ### 7. Resource honesty
 
@@ -1182,6 +1268,94 @@ The compliance CI uses three tiers.
 **Optional**: retention of 30 days or less, and pseudonymising visitor
 identifiers (hashing phone numbers) where the feature allows.
 
+### 15. Test it on a real player
+
+**Every plugin must pass this life-cycle test before it is submitted**, simple
+ones included. It takes about ten minutes and finds bugs that reading the code doesn't: an old copy
+still running after an update, a plugin that is off after a Reinstall, a
+service left behind by an uninstall.
+
+**Also test the plugin on the latest FPP release and on the current nightly
+build.** The submission form asks for the exact versions. The five steps below
+only need doing on one of them.
+
+Use a real player that isn't running a show. Install through the Plugin Manager
+(until your plugin is listed, set FPP's User Interface Level to Developer and
+paste your `pluginInfo.json` address there), set the plugin up and turn it on,
+then:
+
+| # | Do this | It passes if |
+|---|---|---|
+| 1 | With the plugin working, push a small commit and press **Update** in the Plugin Manager. Then use the plugin's own Stop or off switch, if it has one. | The new version is the one running, there is only one copy, and Stop really stops it. |
+| 2 | With the plugin on, press **Reinstall**. | It installs without errors and works again, and every setting is either kept or clearly shown as needing setup. It must not look set up while doing nothing. |
+| 3 | Stop FPP, wait a few seconds, then start it. | Nothing of yours runs while FPP is stopped, and exactly one copy runs afterwards. |
+| 4 | Uninstall, then install again. | After the uninstall, no process, service, timer or cron line is left, and no file except your log and anything in `plugindata/` and `config/`. The new install works. |
+| 5 | Unplug the network, restart FPP, wait a minute, then plug it back in. | FPP starts and plays normally, the plugin says what is wrong, the log isn't filling up, and it recovers without help. |
+
+An update runs only your upgrade or install script. It does not run
+`preStop.sh`, so a daemon started by the old version keeps running unless that
+script replaces it. That is the usual reason step 1 fails.
+
+To see what is running or left behind (put your `repoName` in place of
+`<repoName>`, and also search for your daemon's own name if it differs):
+
+```bash
+pgrep -af '<repoName>'
+systemctl list-units --all | grep -i '<repoName>'
+ls /etc/systemd/system /etc/cron.d | grep -i '<repoName>'
+tail -20 /home/fpp/media/logs/plugin-<repoName>.log
+```
+
+The submission form asks for the results. Say what you saw at each step, not just
+"pass". If a step doesn't apply, say why. If one fails, fix it and run all five
+again. For example:
+
+```text
+1. Update while running, then Stop: 1.0.4 to 1.0.5, one process with a new PID, Stop ended it
+2. Reinstall while on: came back on by itself, all settings kept
+3. Stop and start FPP: nothing left running while stopped, one process after
+4. Uninstall, then install: no process or service left, new install worked
+5. Start with no network: page said "can't reach the server", recovered in 30 seconds
+```
+
+An AI assistant can't do this for you by reading the code. Post only what you
+saw happen on a player.
+
+### 16. Security
+
+Your scripts run as root, your pages run as a user who can become root, and FPP
+has no login by default. Anyone on the network can call your pages directly, so a
+check in your form's JavaScript protects nothing.
+
+16.1 **Treat all input as untrusted, and check it where it is used.** That means
+requests, saved settings, MQTT and webhook messages, and file names. In a shell
+command, quote it (`escapeshellarg()`) or pass arguments as a list. In SQL, use
+prepared statements. For a file path or a URL to fetch, accept only the ones you
+expect. When saving a form, save only the settings you know about.
+
+16.2 **Escape everything you put on a page**, with `htmlspecialchars()` or your
+language's equivalent. That includes saved settings and replies from your own
+server.
+
+16.3 **Use POST for anything that changes something**, never GET. For anything
+destructive, also make sure another website open in the user's browser can't
+trigger it.
+
+16.4 **Listen on `127.0.0.1`** unless other devices need to connect to your
+service. If they do, say so in the `privacy` block (§14).
+
+16.5 **Leave TLS certificate checks on by default.** Players often have the wrong
+date, which makes good certificates fail, so tell the user to check it. You may
+offer a setting to skip the check, but never for passwords, keys or personal data
+sent over the internet, or for code you download.
+
+16.6 **Give every network call a timeout**, so a server that doesn't answer can't
+hang your page or service. In hooks, callbacks and FPP Command scripts a timeout
+isn't enough (§2.5).
+
+16.7 **In C and C++, never copy into a fixed buffer without a limit.** Use
+`std::string` or `snprintf()`, not `strcpy()` or `sprintf()`.
+
 ---
 
 ## Pre-submission checklist
@@ -1189,8 +1363,25 @@ identifiers (hashing phone numbers) where the feature allows.
 - [ ] Exactly one runtime log at `<logdir>/plugin-<repoName>.log` (logs dir
       resolved via FPP, not hard-coded); no self-rotation, no truncate-on-start.
 - [ ] `fpp_uninstall.sh` removes every service / timer / cron entry / symlink /
-      out-of-tree file the plugin created, and is safe to run twice.
+      out-of-tree file the plugin created, except its log, and is safe to run twice.
 - [ ] `fpp_install.sh` is safe to re-run (via Reinstall All) without side effects.
+- [ ] You ran the life-cycle test on a real player, every step that
+      applies passed, and you wrote down what you saw for the submission form (§15).
+- [ ] You tested on the latest FPP release and the current nightly build (§15).
+- [ ] Every script is executable, has a `#!` line and LF line endings, and works
+      with `FPPDIR` unset (§2.14).
+- [ ] `api.php`, if you have one, only registers routes, and its function, class
+      and constant names start with your plugin's name (§3.8).
+- [ ] Untrusted input is checked where it's used, and everything put on a page is
+      escaped (§16.1, §16.2).
+- [ ] Changes use POST, and destructive ones can't be triggered by another
+      website (§16.3).
+- [ ] Services listen on `127.0.0.1` unless other devices need them; TLS checks
+      are on by default; every network call has a timeout (§16.4 to §16.6).
+- [ ] Disk tools exclude the whole drive FPP or its media is on (§4.5), and any
+      third-party repo you clone is pinned to a commit (§6.4).
+- [ ] README, help pages and website send users to the Plugin Manager, not to an
+      install address, `git clone` or copied files (§2.13).
 - [ ] If state should survive a Reinstall (FPP 10.4+), `fpp_uninstall.sh` keeps
       it only when `FPP_PLUGIN_REINSTALL` is exactly `1`, and it lives in
       `config/plugin.<repoName>` or `plugindata/<repoName>/`, not in the
@@ -1203,7 +1394,8 @@ identifiers (hashing phone numbers) where the feature allows.
       kills it at two minutes), prints `1` or `0` as its last line, and exits
       non-zero (never printing `1`) when it can't tell. If your updates are
       git commits, you deleted the template's copy.
-- [ ] Hooks return quickly (long work backgrounded); daemons started in
+- [ ] Hooks, callbacks and FPP Command scripts never wait, not even briefly
+      (§2.5); daemons started in
       `postStart` are stopped in `preStop`/`postStop`.
 - [ ] Native (C++) build happens in `fpp_install.sh`, not in `preStart.sh`/
       `postStart.sh` — install/upgrade/FPP-core-upgrade already cover it.
@@ -1217,8 +1409,12 @@ identifiers (hashing phone numbers) where the feature allows.
 - [ ] No `sudo`, no `reboot`/`shutdown`, no direct `fppd` restart, no
       `curl … | bash`.
 - [ ] Talks to FPP via helpers/HTTP API; no hand-editing of core FPP config.
-- [ ] Own config in `config/plugin.<repoName>`, data in `plugindata/`; all writes
-      confined to the plugin directory and declared paths.
+- [ ] Own config in `config/plugin.<repoName>`; everything saved while running in
+      `plugindata/<repoName>/`, nothing in the plugin directory (§5).
+- [ ] State rewritten every few seconds is in `/dev/shm/<repoName>/`, not on the
+      SD card (§5).
+- [ ] In shared folders, your files start with your `repoName`, you delete only
+      your own, and nothing runs `chown -R`/`chmod -R` (§5).
 - [ ] Whatever `fpp_install.sh` installs uses only `apt-get`/`npm`/`pip`/`cpan`
       (no `curl|bash`, no installer that isn't already on the image), with
       Debian `apt` packages (`python3-*`, `node-*`, `lib*-perl`) preferred
