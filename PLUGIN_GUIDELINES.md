@@ -1306,20 +1306,10 @@ ls /etc/systemd/system /etc/cron.d | grep -i '<repoName>'
 tail -20 /home/fpp/media/logs/plugin-<repoName>.log
 ```
 
-The submission form asks for the results. Say what you saw at each step, not just
-"pass". If a step doesn't apply, say why. If one fails, fix it and run all five
-again. For example:
+**If you haven't done this test, please don't submit your plugin until you have.**
+If a step fails, fix it and run all five again.
 
-```text
-1. Update while running, then Stop: 1.0.4 to 1.0.5, one process with a new PID, Stop ended it
-2. Reinstall while on: came back on by itself, all settings kept
-3. Stop and start FPP: nothing left running while stopped, one process after
-4. Uninstall, then install: no process or service left, new install worked
-5. Start with no network: page said "can't reach the server", recovered in 30 seconds
-```
-
-An AI assistant can't do this for you by reading the code. Post only what you
-saw happen on a player.
+An AI assistant can't do this for you by reading the code.
 
 ### 16. Security
 
@@ -1366,7 +1356,7 @@ isn't enough (§2.5).
       out-of-tree file the plugin created, except its log, and is safe to run twice.
 - [ ] `fpp_install.sh` is safe to re-run (via Reinstall All) without side effects.
 - [ ] You ran the life-cycle test on a real player, every step that
-      applies passed, and you wrote down what you saw for the submission form (§15).
+      applies passed (§15).
 - [ ] You tested on the latest FPP release and the current nightly build (§15).
 - [ ] Every script is executable, has a `#!` line and LF line endings, and works
       with `FPPDIR` unset (§2.14).
