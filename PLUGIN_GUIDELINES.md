@@ -515,6 +515,15 @@ any other endpoint file something else, such as `ajax.php`. Start the name of
 every function, class and constant in it, and in any file it includes, with your
 plugin's name: a clash can break the API for FPP and other plugins.
 
+3.9 **Don't duplicate a setting FPP already has.** If FPP has a setting for it, such
+as the time zone or the latitude and longitude, use FPP's. Don't add your own box
+for it or keep a copy, because a copy goes wrong when the user changes FPP's. Read
+the value each time you need it: `$settings` in PHP, or
+`GET /api/settings/<name>` (for example `TimeZone`, `Latitude`, `Longitude`). If
+the value is missing or wrong, send the user to FPP's settings page to correct it.
+Using FPP's value doesn't change the privacy rules: sending it off the player still
+has to be disclosed (§14).
+
 ### 4. Don't destabilize the host
 
 4.1 **Never** call `reboot`/`shutdown`, and never restart, kill, or `systemctl
@@ -1399,6 +1408,8 @@ isn't enough (§2.5).
 - [ ] No `sudo`, no `reboot`/`shutdown`, no direct `fppd` restart, no
       `curl … | bash`.
 - [ ] Talks to FPP via helpers/HTTP API; no hand-editing of core FPP config.
+- [ ] No setting of your own that duplicates one FPP has, such as the time zone or
+      location (§3.9).
 - [ ] Own config in `config/plugin.<repoName>`; everything saved while running in
       `plugindata/<repoName>/`, nothing in the plugin directory (§5).
 - [ ] State rewritten every few seconds is in `/dev/shm/<repoName>/`, not on the
